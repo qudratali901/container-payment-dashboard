@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Container Tracking & Vendor Payment Dashboard</title>
+    <!-- Inter Font from Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- FontAwesome for icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Main Style Sheet -->
+    <link rel="stylesheet" href="style.css">
+    <!-- SheetJS (xlsx) CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+</head>
+<body>
+    <div class="app-container">
+        <!-- Sidebar Navigation -->
+        <aside class="sidebar">
+            <div class="brand">
+                <i class="fa-solid fa-ship brand-icon"></i>
+                <div class="brand-text">
+                    <h1>FreightOps</h1>
+                    <span>Container Tracking & Payments</span>
+                </div>
+            </div>
+            
+            <nav class="nav-menu">
+                <button class="nav-btn active" data-tab="overview">
+                    <i class="fa-solid fa-chart-line"></i> Overview
+                </button>
+                <button class="nav-btn" data-tab="ledger">
+                    <i class="fa-solid fa-list-check"></i> Consolidated Ledger
+                </button>
+                <button class="nav-btn" data-tab="forecast">
+                    <i class="fa-solid fa-money-bill-trend-up"></i> Cash Flow Forecast
+                </button>
+                <button class="nav-btn" data-tab="audit">
+                    <i class="fa-solid fa-triangle-exclamation"></i> Data Clean & Audit
+                </button>
+                <button class="nav-btn" data-tab="sop">
+                    <i class="fa-solid fa-book"></i> SOP Guide
+                </button>
+            </nav>
+            
+            <div class="file-status-sidebar">
+                <h3>Active Workbook</h3>
+                <div id="active-file-indicator" class="file-indicator empty">
+                    <i class="fa-solid fa-file-excel"></i>
+                    <span>No file loaded</span>
+                </div>
+            </div>
+        </aside>
+        
+        <!-- Main Content Area -->
+        <main class="main-content">
+            <!-- Header -->
+            <header class="main-header">
+                <div class="header-title">
+                    <h2 id="current-tab-title">Overview Dashboard</h2>
+                    <p id="current-tab-desc">High-level operations, payment statistics, and demurrage alerts.</p>
+                </div>
+                <div class="header-actions">
+                    <label for="excel-file-input" class="upload-btn">
+                        <i class="fa-solid fa-cloud-arrow-up"></i> Upload Excel
+                    </label>
+                    <input type="file" id="excel-file-input" accept=".xlsx, .xls" style="display: none;">
+                    
+                    <button id="export-excel-btn" class="export-btn" disabled>
+                        <i class="fa-solid fa-file-export"></i> Export Clean Sheet
+                    </button>
+                </div>
+            </header>
+            
+            <!-- File Drag and Drop Landing (Shown when no file is loaded) -->
+            <section id="landing-zone" class="landing-zone">
+                <div class="drop-area" id="drop-area">
+                    <i class="fa-solid fa-file-lines drop-icon"></i>
+                    <h2>Drag & Drop Container Tracking Sheet</h2>
+                    <p>Or click the "Upload Excel" button in the header. Supports Sage consolidated Excel workbooks.</p>
+                    <div class="supported-formats">
+                        <span><i class="fa-brands fa-microsoft"></i> Excel (.xlsx, 1.4MB approved structure)</span>
+                    </div>
+                    <div class="loading-spinner" id="loading-spinner" style="display: none;">
+                        <div class="spinner"></div>
+                        <p>Processing sheets, normalizing vendor names, aligning columns...</p>
+                    </div>
+                </div>
+            </section>
+            
+            <!-- Dashboard Content Screens (Hidden until loaded) -->
+            <section id="dashboard-screens" class="dashboard-screens" style="display: none;">
+                
+                <!-- Screen 1: Overview -->
+                <div class="tab-screen active" id="screen-overview">
+                    <!-- Metric Cards Grid -->
+                    <div class="metrics-grid">
+                        <div class="metric-card">
+                            <div class="metric-icon blue"><i class="fa-solid fa-box"></i></div>
+                            <div class="metric-info">
+                                <h3>Total Containers</h3>
+                                <p id="metric-total-containers">0</p>
+                            </div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-icon orange"><i class="fa-solid fa-clock"></i></div>
+                            <div class="metric-info">
+                                <h3>Active Payments</h3>
+                                <p id="metric-active-payments">0</p>
+                            </div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-icon red"><i class="fa-solid fa-triangle-exclamation"></i></div>
+                            <div class="metric-info">
+                                <h3>LFD / Demurrage Alerts</h3>
+                                <p id="metric-lfd-alerts">0</p>
+                            </div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-icon green"><i class="fa-solid fa-file-invoice-dollar"></i></div>
+                            <div class="metric-info">
+                                <h3>Total Value (Consolidated)</h3>
+                                <p id="metric-total-value">$0.00</p>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Analytics Grid -->
+                    <div class="analytics-grid">
+                        <div class="analytics-card double-width">
+                            <div class="card-header">
+                                <h3><i class="fa-solid fa-triangle-exclamation color-red"></i> Demurrage Risk List (Last Free Day Passed or Approaching)</h3>
+                                <span class="badge red">Action Required</span>
+                            </div>
+                            <div class="card-body scrollable-table">
+                                <table class="ops-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Container #</th>
+                                            <th>Vendor</th>
+                                            <th>ETA</th>
+                                            <th>LFD (Last Free Day)</th>
+                                            <th>Dwell Time (Days)</th>
+                                            <th>Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="demurrage-alerts-tbody">
+                                        <!-- Dynamically generated rows -->
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                        
+                        <div class="analytics-card">
+                            <div class="card-header">
+                                <h3><i class="fa-solid fa-chart-pie"></i> Containers by Vendor</h3>
+                            </div>
+                            <div class="card-body">
+                                <div id="vendor-chart-list" class="vendor-chart-list">
+                                    <!-- Dynamic list representing distribution bar charts -->
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Screen 2: Consolidated Ledger -->
+                <div class="tab-screen" id="screen-ledger">
+                    <!-- Filters Panel -->
+                    <div class="filters-panel">
+                        <div class="search-box">
+                            <i class="fa-solid fa-magnifying-glass"></i>
+                            <input type="text" id="ledger-search" placeholder="Search container, invoice, BOL, or flex number...">
+                        </div>
+                        
+                        <div class="filter-controls">
+                            <div class="filter-group">
+                                <label for="filter-vendor"><i class="fa-solid fa-industry"></i> Vendor</label>
+                                <select id="filter-vendor">
+                                    <option value="all">All Vendors</option>
+                                    <!-- Options populated dynamically -->
+                                </select>
+                            </div>
+                            
+                            <div class="filter-group">
+                                <label for="filter-status"><i class="fa-solid fa-circle-info"></i> Pipeline Stage</label>
+                                <select id="filter-status">
+                                    <option value="all">All Stages</option>
+                                    <option value="arriving">Arriving (Status Sheet)</option>
+                                    <option value="pending">Pending Payment (Payments Sheet)</option>
+                                    <option value="terms">Skyline Terms</option>
+                                    <option value="paid">Paid (Master/Skyline Paid)</option>
+                                </select>
+                            </div>
+                            
+                            <button id="clear-filters-btn" class="clear-btn">
+                                <i class="fa-solid fa-filter-circle-xmark"></i> Clear
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <!-- Table Card -->
+                    <div class="ledger-card">
+                        <div class="ledger-summary-header">
+                            <div class="summary-text" id="ledger-row-count">Showing 0 rows</div>
+                            <div class="legend">
+                                <span class="legend-dot arriving"></span> Arriving
+                                <span class="legend-dot pending"></span> Pending
+                                <span class="legend-dot terms"></span> Terms
+                                <span class="legend-dot paid"></span> Paid
+                            </div>
+                        </div>
+                        
+                        <div class="ledger-table-container">
+                            <table class="ops-table ledger-table">
+                                <thead>
+                                    <tr>
+                                        <th>Stage</th>
+                                        <th>Container Number</th>
+                                        <th>Flex #</th>
+                                        <th>Invoice #</th>
+                                        <th>Vendor Name</th>
+                                        <th>ETA</th>
+                                        <th>LFD</th>
+                                        <th>Packing List</th>
+                                        <th>Total Value</th>
+                                        <th>A Invoice</th>
+                                        <th>B-1 Invoice (4/7)</th>
+                                        <th>B-2 Terms (3/7)</th>
+                                        <th>Due Date</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="ledger-tbody">
+                                    <!-- Dynamic rows -->
+                                </tbody>
+                            </table>
+                        </div>
+                        
+                        <!-- Pagination -->
+                        <div class="pagination">
+                            <button id="prev-page" class="pag-btn"><i class="fa-solid fa-chevron-left"></i> Previous</button>
+                            <span id="page-indicator">Page 1 of 1</span>
+                            <button id="next-page" class="pag-btn">Next <i class="fa-solid fa-chevron-right"></i></button>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Screen 3: Cash Flow & Credit Forecaster -->
+                <div class="tab-screen" id="screen-forecast">
+                    <!-- Forecast Grid layout -->
+                    <div class="forecast-layout">
+                        <!-- Controls & Settings Panel -->
+                        <div class="forecast-sidebar">
+                            <div class="settings-card glass">
+                                <h3><i class="fa-solid fa-gears"></i> Surcharge & Financing Settings</h3>
+                                <p class="settings-desc">Fine-tune the financing transaction fee percentages applied to credit payment streams.</p>
+                                
+                                <div class="setting-slider">
+                                    <div class="slider-header">
+                                        <label for="slider-flexport">Flexport Financing Fee</label>
+                                        <span id="label-flexport-fee">2.66%</span>
+                                    </div>
+                                    <input type="range" id="slider-flexport" min="0" max="10" step="0.01" value="2.66">
+                                </div>
+                                
+                                <div class="setting-slider">
+                                    <div class="slider-header">
+                                        <label for="slider-slope">Slope Financing Fee</label>
+                                        <span id="label-slope-fee">2.96%</span>
+                                    </div>
+                                    <input type="range" id="slider-slope" min="0" max="10" step="0.01" value="2.96">
+                                </div>
+                                
+                                <button id="apply-settings-btn" class="settings-save-btn">
+                                    <i class="fa-solid fa-rotate"></i> Recalculate Cash Flow
+                                </button>
+                            </div>
+                            
+                            <div class="summary-forecast-card glass">
+                                <h3>Month Selection</h3>
+                                <div class="forecast-month-selector">
+                                    <label for="forecast-month-select">Select ETA Month:</label>
+                                    <select id="forecast-month-select">
+                                        <!-- Dynamically populated months -->
+                                    </select>
+                                </div>
+                                <div id="selected-month-summary" class="month-totals-summary">
+                                    <!-- Dynamic month totals summary -->
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- Forecast Table Container -->
+                        <div class="forecast-main">
+                            <div class="ledger-card">
+                                <div class="card-header">
+                                    <h3 id="forecast-table-title">Cash & Credit Requirements Forecast</h3>
+                                    <span class="badge blue">Projections</span>
+                                </div>
+                                <div class="ledger-table-container">
+                                    <table class="ops-table forecast-table">
+                                        <thead>
+                                            <tr>
+                                                <th>Container #</th>
+                                                <th>Vendor</th>
+                                                <th>ETA</th>
+                                                <th>A Invoice (Base)</th>
+                                                <th>Flexport Credit Needed</th>
+                                                <th>B-1 Invoice (4/7)</th>
+                                                <th>Slope Credit Needed (Immediate)</th>
+                                                <th>Tariffs (Cash Needed)</th>
+                                                <th>Logistics (Slope 30-Day)</th>
+                                                <th>B-2 Invoice (3/7) (Slope 30/60-Day)</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="forecast-tbody">
+                                            <!-- Dynamically generated rows -->
+                                        </tbody>
+                                        <tfoot>
+                                            <tr id="forecast-tfoot" class="totals-row">
+                                                <!-- Dynamic totals -->
+                                            </tr>
+                                        </tfoot>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Screen 4: Data Clean & Audit Log -->
+                <div class="tab-screen" id="screen-audit">
+                    <div class="audit-grid">
+                        <div class="audit-log-card">
+                            <div class="card-header">
+                                <h3><i class="fa-solid fa-list-check"></i> Cleaning Engine Action History</h3>
+                                <span class="badge green">Automated Recovery</span>
+                            </div>
+                            <div class="card-body">
+                                <div id="audit-log-list" class="audit-log-list">
+                                    <!-- Audit events representing shifts, naming fixes, type conversions -->
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="audit-report-card">
+                            <div class="card-header">
+                                <h3><i class="fa-solid fa-square-poll-vertical"></i> Spreadsheet Integrity Metrics</h3>
+                            </div>
+                            <div class="card-body">
+                                <div class="metrics-list">
+                                    <div class="metric-item">
+                                        <div class="metric-lbl">Skyline Shifted Columns Aligned</div>
+                                        <div class="metric-val" id="audit-stat-shifted">0</div>
+                                    </div>
+                                    <div class="metric-item">
+                                        <div class="metric-lbl">Vendor Names Standardized</div>
+                                        <div class="metric-val" id="audit-stat-names">0</div>
+                                    </div>
+                                    <div class="metric-item">
+                                        <div class="metric-lbl">Packing Lists URLs Extracted from ETA</div>
+                                        <div class="metric-val" id="audit-stat-urls">0</div>
+                                    </div>
+                                    <div class="metric-item">
+                                        <div class="metric-lbl">Formula #REF! Errors Cleaned</div>
+                                        <div class="metric-val" id="audit-stat-ref">0</div>
+                                    </div>
+                                    <div class="metric-item">
+                                        <div class="metric-lbl">Corrupted Total Days Recalculated</div>
+                                        <div class="metric-val" id="audit-stat-days">0</div>
+                                    </div>
+                                </div>
+                                <div class="audit-explanation">
+                                    <h4><i class="fa-solid fa-shield-halved"></i> Data Integrity Protection</h4>
+                                    <p>Upon drag-and-drop, the cleaning engine automatically maps raw entries to an normalized relational structure. Formulas that were hardcoded, shifted, or broken due to reference deletion are computed programmatically based on business rules, guaranteeing consistent outputs for accounting.</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Screen 5: SOP Guide -->
+                <div class="tab-screen" id="screen-sop">
+                    <div class="sop-container">
+                        <div class="sop-toc">
+                            <h3><i class="fa-solid fa-compass"></i> Table of Contents</h3>
+                            <ul>
+                                <li><a href="#sop-intro">1. Introduction & Overview</a></li>
+                                <li><a href="#sop-excel-format">2. Standard Excel Format</a></li>
+                                <li><a href="#sop-cleansing">3. Automated Cleansing Logic</a></li>
+                                <li><a href="#sop-skyline-rules">4. Skyline Split payment Rules</a></li>
+                                <li><a href="#sop-forecasting">5. Cash Flow Forecasting SOP</a></li>
+                                <li><a href="#sop-workflow">6. Weekly Operations Workflow</a></li>
+                            </ul>
+                        </div>
+                        
+                        <div class="sop-content-body">
+                            <section id="sop-intro">
+                                <h2>1. Introduction & Overview</h2>
+                                <p>This Standard Operating Procedure (SOP) defines the system, rules, and workflows for consolidating container shipping logs, tracking vendor payments, and projecting credit requirements for credit-financed freight operations. The objective is to eliminate Excel formula corruption, prevent demurrage charges, and standardize payment tracking.</p>
+                            </section>
+                            
+                            <section id="sop-excel-format">
+                                <h2>2. Standard Excel Format</h2>
+                                <p>Operations consolidates data into a single master sheet containing the following core fields:</p>
+                                <ul>
+                                    <li><strong>Container Number:</strong> Unique ISO shipping container ID (e.g. <code>HLBU1234567</code>).</li>
+                                    <li><strong>Flex Number:</strong> The forwarder ID or booking reference from Flexport/Farqx.</li>
+                                    <li><strong>Invoice Number:</strong> Vendor invoice ID.</li>
+                                    <li><strong>Vendor Name:</strong> Standardized vendor name.</li>
+                                    <li><strong>ETA (Estimated Time of Arrival):</strong> Critical date representing terminal arrival.</li>
+                                    <li><strong>LFD (Last Free Day):</strong> Deadline to pick up the container before port demurrage begins. Typically calculated as <code>ETA + 4 days</code> for Skyline containers.</li>
+                                    <li><strong>Empty Return:</strong> Date container is returned empty to the port.</li>
+                                    <li><strong>Total Value:</strong> Total amount invoiced by the vendor.</li>
+                                </ul>
+                            </section>
+                            
+                            <section id="sop-cleansing">
+                                <h2>3. Automated Cleansing Logic</h2>
+                                <p>To prevent data pollution from manual input errors, the engine automatically runs these corrections:</p>
+                                <ol>
+                                    <li><strong>Shift Alignment:</strong> Skyline entries that place the B Invoice in the Date Paid column are shifted right by one cell, preventing text (e.g., <code>"Slope"</code>) from entering numeric invoice fields and dates from entering payment method fields.</li>
+                                    <li><strong>Alias Resolution:</strong> Resolves spelling errors and variations (like <code>SKULINE</code>, <code>SKYLINE </code>, or <code>PUJIANG PLASTICS</code>) into consistent standard entities.</li>
+                                    <li><strong>URL Relocation:</strong> If a Google Drive link is pasted into the ETA column, it relocates the link to the Packing List field and calculates a missing ETA based on <code>LFD - 4 days</code>.</li>
+                                    <li><strong>Formula Regeneration:</strong> Automatically calculates dwell times and payment terms instead of using fragile, hardcoded, or broken <code>#REF!</code> formulas.</li>
+                                </ol>
+                            </section>
+                            
+                            <section id="sop-skyline-rules">
+                                <h2>4. Skyline Split Payment Rules</h2>
+                                <p>Shenzhen Skyline Packaging Co., Ltd requires split invoicing funded by three separate streams:</p>
+                                <ul>
+                                    <li><strong>Stream A (A Invoice):</strong> Funded using Flexport credit lines (representing roughly 30-35% of total value). A <strong>2.66% transaction surcharge</strong> is added to the financing requirements.</li>
+                                    <li><strong>Stream B (Remaining Balance):</strong> Split into two parts:
+                                        <ul>
+                                            <li><strong>B-1 Invoice (4/7 of remaining balance):</strong> Funded immediately upon container release using Slope credit lines or direct wire. A <strong>2.96% transaction surcharge</strong> is added to Slope credit.</li>
+                                            <li><strong>B-2 Invoice (3/7 of remaining balance - Terms):</strong> Paid on Net 60 terms (due 60 days after B-1 payment). A <strong>2.96% transaction surcharge</strong> is added for Slope terms.</li>
+                                        </ul>
+                                    </li>
+                                </ul>
+                            </section>
+                            
+                            <section id="sop-forecasting">
+                                <h2>5. Cash Flow Forecasting SOP</h2>
+                                <p>Every month, the finance manager generates cash requirements using the ETA month of arriving containers:</p>
+                                <ul>
+                                    <li><strong>Cash Tariffs:</strong> Tariffs must be paid in cash (calculated as <code>A Invoice * Vendor Tariff %</code>).</li>
+                                    <li><strong>Logistics Surcharge:</strong> Local logistics and drayage (Slope 30-day financing, adding 2.66%).</li>
+                                    <li><strong>Financing Allocations:</strong> The forecaster computes exactly what is due immediately (A + B-1 + Tariffs) and what is due in 30/60 days (Logistics + B-2 Terms) so credit limits are managed dynamically.</li>
+                                </ul>
+                            </section>
+                            
+                            <section id="sop-workflow">
+                                <h2>6. Weekly Operations Workflow</h2>
+                                <ol>
+                                    <li>Export the latest shipping statuses from Flexport and Farqx.</li>
+                                    <li>Open Sage 100 and export unpaid PO lines.</li>
+                                    <li>Drag and drop the master Excel tracker into this dashboard to identify name aliases or broken columns.</li>
+                                    <li>Review the <strong>Demurrage Risk List</strong> and call drayage vendors for any container exceeding 3 days of port dwell.</li>
+                                    <li>Check the <strong>Cash Flow Forecast</strong> for the upcoming month and adjust credit card/financing allocations.</li>
+                                    <li>Click <strong>Export Clean Sheet</strong> to save the corrected database back to Excel for bookkeeping.</li>
+                                </ol>
+                            </section>
+                        </div>
+                    </div>
+                </div>
+                
+            </section>
+        </main>
+    </div>
+    <!-- Main Script file -->
+    <script src="app.js"></script>
+</body>
+</html>
